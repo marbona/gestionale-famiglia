@@ -202,6 +202,48 @@ def get_yearly_summary(db: Session, year: int):
         total_utilities_expenses=total_utilities_expenses,
     )
 
+def get_category_trend(db: Session, category: str, start_date: date, end_date: date) -> Dict[str, Any]:
+    category = category.strip()
+    if not category:
+        raise ValueError("Categoria obbligatoria.")
+    month_span = (end_date.year - start_date.year) * 12 + end_date.month - start_date.month
+    if start_date > end_date or month_span >= 60:
+        raise ValueError("Intervallo non valido: seleziona al massimo 60 mesi in ordine cronologico.")
+
+    name = func.lower(func.trim(models.Category.name))
+    matching_name = name == category.lower()
+    if category.lower() == "bollette":
+        matching_name = name.contains("bollette")
+    categories = db.query(models.Category.id, models.Category.name).filter(matching_name).order_by(models.Category.name).all()
+
+    monthly = {}
+    if categories:
+        transaction = models.Transaction
+        year_expr = extract("year", transaction.date)
+        month_expr = extract("month", transaction.date)
+        rows = db.query(year_expr, month_expr, func.sum(transaction.amount), func.count(transaction.id)).filter(
+            transaction.category_id.in_([item.id for item in categories]),
+            transaction.date.between(start_date, end_date),
+        ).group_by(year_expr, month_expr).all()
+        monthly = {(int(year), int(month)): (round(float(amount), 2), count) for year, month, amount, count in rows}
+
+    points = []
+    for year, month in _iter_months(start_date, end_date):
+        amount, count = monthly.get((year, month), (0.0, 0))
+        points.append({"label": f"{month:02d}/{year}", "amount": amount, "count": count})
+    total = round(sum(point["amount"] for point in points), 2)
+    return {
+        "category": category,
+        "matched_categories": [item.name for item in categories],
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "count": sum(point["count"] for point in points),
+        "total": total,
+        "average_per_month": round(total / len(points), 2),
+        "months": points,
+    }
+
+
 # --- Large Advance CRUD ---
 
 def get_large_advance(db: Session, advance_id: int):

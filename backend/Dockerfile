@@ -22,7 +22,8 @@ RUN apk add --no-cache \
     freetype \
     libpng \
     libjpeg-turbo \
-    postgresql-libs
+    postgresql-libs \
+    tzdata
 
 COPY --from=builder /install /usr/local
 
