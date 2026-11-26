@@ -14,6 +14,13 @@ const payerKeys = Object.keys(payers) as Payer[];
 const euros = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 const money = (cents: number) => euros.format(cents / 100);
 const cents = (value: string) => Math.round(Number(value) * 100);
+const budgetCents = (value: string) => {
+  const amount = value.trim().replace(',', '.');
+  if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || cents(amount) > 2147483647) {
+    throw new Error('Inserisci un budget valido con al massimo due decimali.');
+  }
+  return cents(amount);
+};
 
 interface EventSummary {
   id: number;
@@ -36,6 +43,7 @@ interface EventDetail extends EventSummary {
 
 type Editor =
   | { kind: 'event'; name: string; budget: string; id?: number }
+  | { kind: 'budget'; budget: string }
   | { kind: 'expense'; date: string; description: string; amount: string; payer: Payer; id?: number };
 type Removal = { kind: 'event' } | { kind: 'expense'; expense: Expense };
 
@@ -133,7 +141,7 @@ export default function ExtraEventsPage() {
     void mutate(async () => {
       if (editor.kind === 'event') {
         if (!editor.name.trim()) throw new Error('Inserisci il nome dell’evento.');
-        const data = { name: editor.name.trim(), budget_cents: cents(editor.budget) };
+        const data = { name: editor.name.trim(), budget_cents: budgetCents(editor.budget) };
         if (editor.id !== undefined) {
           await axios.put(url, data);
         } else {
@@ -141,6 +149,8 @@ export default function ExtraEventsPage() {
           setEvents(items => [created, ...items]);
           setSelected(created.id);
         }
+      } else if (editor.kind === 'budget') {
+        await axios.put(url + '/budget', { budget_cents: budgetCents(editor.budget) });
       } else {
         if (!editor.description.trim()) throw new Error('Inserisci la descrizione della spesa.');
         const data = { date: editor.date, description: editor.description.trim(), amount_cents: cents(editor.amount), payer: editor.payer };
@@ -201,14 +211,20 @@ export default function ExtraEventsPage() {
                 </Stack>
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 2 }}>
                   {[
-                    { label: 'Budget', amount: current.budget_cents },
+                    { label: 'Budget', amount: current.budget_cents, action: !current.archived && (
+                      <Button size="small" variant="outlined" disabled={saving} sx={{ mt: 0.5 }}
+                        onClick={() => openEditor({ kind: 'budget', budget: (current.budget_cents / 100).toFixed(2).replace('.', ',') })}>
+                        Modifica budget
+                      </Button>
+                    ) },
                     { label: 'Speso', amount: spent },
                     { label: 'Residuo', amount: remaining, overBudget: remaining < 0 },
                     ...payerKeys.map(key => ({ label: payers[key], amount: totals[key], overBudget: false })),
-                  ].map(({ label, amount, overBudget }) => (
+                  ].map(({ label, amount, overBudget, action }) => (
                     <Box key={label}>
                       <Typography variant="body2" color="text.secondary">{label}</Typography>
                       <Typography variant="h6" color={overBudget ? 'error' : 'text.primary'}>{money(amount)}</Typography>
+                      {action}
                     </Box>
                   ))}
                 </Box>
@@ -256,17 +272,19 @@ export default function ExtraEventsPage() {
       {editor && (
         <Dialog open onClose={() => { if (!saving) setEditor(null); }} fullWidth maxWidth="xs">
           <Box component="form" onSubmit={saveEditor}>
-            <DialogTitle>{editor.kind === 'event' ? (editor.id ? 'Modifica evento' : 'Nuovo evento extra') : (editor.id ? 'Modifica spesa' : 'Aggiungi spesa')}</DialogTitle>
+            <DialogTitle>{editor.kind === 'budget' ? 'Modifica budget' : editor.kind === 'event' ? (editor.id ? 'Modifica evento' : 'Nuovo evento extra') : (editor.id ? 'Modifica spesa' : 'Aggiungi spesa')}</DialogTitle>
             <DialogContent>
               <Stack spacing={2} sx={{ pt: 1 }}>
                 {dialogError && <Alert severity="error">{dialogError}</Alert>}
-                {editor.kind === 'event' ? (
+                {editor.kind !== 'expense' ? (
                   <>
-                    <TextField autoFocus required label="Nome evento" value={editor.name} disabled={saving}
-                      slotProps={{ htmlInput: { maxLength: 150 } }}
-                      onChange={change => setEditor({ ...editor, name: change.target.value })} />
-                    <TextField required label="Budget (€)" type="number" value={editor.budget} disabled={saving}
-                      slotProps={{ htmlInput: { min: 0, max: 21474836.47, step: 0.01 } }}
+                    {editor.kind === 'event' && (
+                      <TextField autoFocus required label="Nome evento" value={editor.name} disabled={saving}
+                        slotProps={{ htmlInput: { maxLength: 150 } }}
+                        onChange={change => setEditor({ ...editor, name: change.target.value })} />
+                    )}
+                    <TextField autoFocus={editor.kind === 'budget'} required label="Budget (€)" value={editor.budget}
+                      disabled={saving} slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                       onChange={change => setEditor({ ...editor, budget: change.target.value })} />
                   </>
                 ) : (

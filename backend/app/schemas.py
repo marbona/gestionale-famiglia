@@ -296,10 +296,13 @@ class BackupMajorExpenseItem(BaseModel):
     person: Optional[str] = "COMUNE"
 
 
-class ExtraEventInput(BaseModel):
+class ExtraEventBudget(BaseModel):
+    budget_cents: int = Field(ge=0, le=2_147_483_647)
+
+
+class ExtraEventInput(ExtraEventBudget):
     model_config = ConfigDict(from_attributes=True)
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
-    budget_cents: int = Field(ge=0, le=2_147_483_647)
 
 
 class ExtraEventExpenseInput(BaseModel):

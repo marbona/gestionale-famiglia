@@ -74,6 +74,13 @@ def edit_event(event_id: int, data: schemas.ExtraEventInput, db: Database):
     return Response(status_code=204)
 
 
+@router.put("/{event_id}/budget", status_code=204)
+def edit_budget(event_id: int, data: schemas.ExtraEventBudget, db: Database):
+    update_event_row(db, event_id, expected_status=False, budget_cents=data.budget_cents)
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.put("/{event_id}/status", status_code=204)
 def change_status(event_id: int, data: schemas.ExtraEventStatus, db: Database):
     update_event_row(db, event_id, archived=data.archived)
