@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import func, extract, and_
 from datetime import date, datetime
 from typing import Any, Dict
@@ -741,14 +741,22 @@ def copy_transactions_to_month(
 
 
 def export_backup_data(db: Session) -> Dict[str, Any]:
-    """Export human-readable backup for the three accounting sections."""
+    """Export the accounting sections as human-readable JSON."""
     transactions = db.query(models.Transaction).join(models.Category).join(models.Person).order_by(models.Transaction.date.asc(), models.Transaction.id.asc()).all()
     large_advances = db.query(models.LargeAdvance).join(models.Person).order_by(models.LargeAdvance.date.asc(), models.LargeAdvance.id.asc()).all()
     major_expenses = db.query(models.MajorExpense).order_by(models.MajorExpense.date.asc(), models.MajorExpense.id.asc()).all()
 
+    extra_events = db.query(models.ExtraEvent).options(selectinload(models.ExtraEvent.expenses)).order_by(
+        models.ExtraEvent.updated_at.desc(), models.ExtraEvent.id.desc()
+    ).all()
+
     return {
         "format_version": 1,
         "generated_at": datetime.utcnow().isoformat() + "Z",
+        "extra_events": [
+            schemas.BackupExtraEvent.model_validate(event).model_dump(mode="json")
+            for event in extra_events
+        ],
         "transactions": [
             {
                 "date": t.date.isoformat(),
@@ -848,6 +856,15 @@ def restore_backup_data(db: Session, payload: schemas.BackupPayload) -> Dict[str
                 person_id=person_by_name[(item.person or "COMUNE")].id,
             )
         )
+
+    if payload.extra_events is not None:
+        db.query(models.ExtraEventExpense).delete(synchronize_session=False)
+        db.query(models.ExtraEvent).delete(synchronize_session=False)
+        for event in reversed(payload.extra_events):
+            db.add(models.ExtraEvent(
+                **event.model_dump(exclude={"expenses"}),
+                expenses=[models.ExtraEventExpense(**expense.model_dump()) for expense in reversed(event.expenses)],
+            ))
 
     db.commit()
 

@@ -1,7 +1,7 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from datetime import date, datetime
 from typing import List, Optional, Dict
-from typing import Literal
+from typing import Annotated, Literal
 
 # --- Person Schemas ---
 class PersonBase(BaseModel):
@@ -296,12 +296,48 @@ class BackupMajorExpenseItem(BaseModel):
     person: Optional[str] = "COMUNE"
 
 
+class ExtraEventInput(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    budget_cents: int = Field(ge=0, le=2_147_483_647)
+
+
+class ExtraEventExpenseInput(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    date: date
+    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
+    amount_cents: int = Field(gt=0, le=2_147_483_647)
+    payer: Literal["COMUNE", "ANNA", "MARCO"]
+
+
+class ExtraEventStatus(BaseModel):
+    archived: bool
+
+
+class ExtraEventSummary(ExtraEventInput, ExtraEventStatus):
+    id: int
+
+
+class ExtraEventExpense(ExtraEventExpenseInput):
+    id: int
+
+
+class ExtraEventDetail(ExtraEventSummary):
+    expenses: list[ExtraEventExpense]
+
+
+class BackupExtraEvent(ExtraEventInput, ExtraEventStatus):
+    updated_at: datetime
+    expenses: list[ExtraEventExpenseInput]
+
+
 class BackupPayload(BaseModel):
     format_version: int
     generated_at: str
     transactions: List[BackupTransactionItem]
     large_advances: List[BackupLargeAdvanceItem]
     major_expenses: List[BackupMajorExpenseItem]
+    extra_events: list[BackupExtraEvent] | None = None
 
 
 class AIChatHealth(BaseModel):

@@ -379,7 +379,7 @@ function AdminPage() {
       showSnackbar('Seleziona un file backup', 'error');
       return;
     }
-    if (!window.confirm('Il ripristino sovrascrivera TUTTE le entry delle tre sezioni. Continuare?')) {
+    if (!window.confirm('Il ripristino sovrascriverà i dati delle sezioni presenti nel backup. Continuare?')) {
       return;
     }
 
@@ -649,7 +649,7 @@ function AdminPage() {
           <Box sx={{ p: 3 }}>
             <Typography variant="h6" gutterBottom>Backup Dati</Typography>
             <Alert severity="warning" sx={{ mb: 2 }}>
-              Il ripristino sovrascrive completamente tutte le entry di: spese Home, grossi anticipi, grosse spese/investimenti.
+              Il ripristino sovrascrive le spese Home, i grossi anticipi e le grosse spese. Sovrascrive anche gli Eventi Extra se il backup li include.
             </Alert>
 
             <Paper sx={{ p: 2, mb: 2 }}>

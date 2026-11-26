@@ -122,3 +122,25 @@ class MajorExpense(Base):
     
     person_id = Column(Integer, ForeignKey("persons.id"), nullable=False)
     person = relationship("Person", back_populates="major_expenses")
+
+
+class ExtraEvent(Base):
+    __tablename__ = "extra_events"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(150), nullable=False)
+    budget_cents = Column(Integer, nullable=False)
+    archived = Column(Boolean, nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+    expenses = relationship("ExtraEventExpense", cascade="all, delete-orphan", order_by="ExtraEventExpense.date.desc(), ExtraEventExpense.id.desc()")
+
+
+class ExtraEventExpense(Base):
+    __tablename__ = "extra_event_expenses"
+
+    id = Column(Integer, primary_key=True)
+    event_id = Column(Integer, ForeignKey("extra_events.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = Column(Date, nullable=False)
+    description = Column(String(250), nullable=False)
+    amount_cents = Column(Integer, nullable=False)
+    payer = Column(String(6), nullable=False)

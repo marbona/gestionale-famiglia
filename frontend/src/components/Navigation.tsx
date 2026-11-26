@@ -6,6 +6,7 @@ import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import SettingsIcon from '@mui/icons-material/Settings';
+import EventIcon from '@mui/icons-material/Event';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 
 function Navigation() {
@@ -16,6 +17,7 @@ function Navigation() {
     { to: '/vista-anno', label: 'Vista\nAnno', icon: <CalendarMonthIcon /> },
     { to: '/large-advances', label: 'Grossi\nAnticipi', icon: <AccountBalanceWalletIcon /> },
     { to: '/major-expenses', label: 'Grosse\nSpese', icon: <TrendingUpIcon /> },
+    { to: '/extra-events', label: 'Eventi\nExtra', icon: <EventIcon /> },
     { to: '/ai-chat', label: 'AI\nChat', icon: <SmartToyIcon /> },
     { to: '/admin', label: 'Admin', icon: <SettingsIcon /> },
   ];

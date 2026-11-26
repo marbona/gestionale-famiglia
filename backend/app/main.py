@@ -7,7 +7,8 @@ import asyncio
 from datetime import datetime, timedelta
 
 from . import crud, models, schemas
-from .database import SessionLocal, engine
+from .database import SessionLocal, engine, get_db
+from .extra_events import router as extra_events_router
 from . import email_service
 from .ai_chat import service as ai_chat_service
 
@@ -17,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # models.Base.metadata.create_all(bind=engine) # We used alembic, so this is not needed.
 
 app = FastAPI()
+app.include_router(extra_events_router)
 
 # CORS Middleware Configuration
 # This will allow the frontend (running on a different origin) to make requests to the backend.
@@ -130,14 +132,6 @@ async def shutdown_event():
             await task
         except asyncio.CancelledError:
             pass
-
-# Dependency to get a DB session
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 @app.get("/")
 def read_root():

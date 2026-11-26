@@ -3,6 +3,7 @@ import os
 import time
 import uuid
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -31,12 +32,12 @@ class AIChatService:
         return os.getenv("AI_CHAT_ENABLED", "true").lower() == "true"
 
     @property
-    def base_url(self) -> str:
-        return os.getenv("OLLAMA_BASE_URL", "http://192.168.69.51:11434").rstrip("/")
+    def api_key(self) -> str:
+        return os.getenv("OPENAI_API_KEY", "").strip()
 
     @property
     def model(self) -> str:
-        return os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+        return os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
 
     @property
     def timeout_seconds(self) -> int:
@@ -88,39 +89,37 @@ class AIChatService:
                 state.messages = state.messages[-max_messages:]
             state.last_access = time.time()
 
-    def _call_ollama(self, messages: list[dict[str, str]], *, force_json: bool = False) -> str:
+    def _request_openai(self, path: str, *, timeout: int, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not self.api_key:
+            raise RuntimeError("Configura OPENAI_API_KEY sul backend.")
+        request = urllib.request.Request(
+            url=f"https://api.openai.com/v1/{path}",
+            data=json.dumps(payload).encode("utf-8") if payload is not None else None,
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.load(response)
+
+    def _call_openai(self, messages: list[dict[str, str]], *, force_json: bool = False) -> str:
         payload: dict[str, Any] = {
             "model": self.model,
-            "stream": False,
             "messages": messages,
-            "options": {
-                "temperature": 0.25,
-                "num_predict": 260,
-            },
+            "store": False,
+            "max_completion_tokens": 800,
         }
         if force_json:
-            payload["format"] = "json"
+            payload["response_format"] = {"type": "json_object"}
 
-        req = urllib.request.Request(
-            url=f"{self.base_url}/api/chat",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as response:
-                body = response.read().decode("utf-8")
+            response = self._request_openai("chat/completions", timeout=self.timeout_seconds, payload=payload)
+            content = response["choices"][0]["message"]["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("Empty message")
+            return content
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="ignore")
-            raise RuntimeError(f"Ollama HTTP error {exc.code}: {detail}")
-        except Exception as exc:
-            raise RuntimeError(f"Ollama connection error: {exc}")
-
-        try:
-            parsed = json.loads(body)
-            return parsed["message"]["content"]
-        except Exception as exc:
-            raise RuntimeError(f"Invalid Ollama response: {exc}")
+            raise RuntimeError(f"OpenAI ha restituito un errore HTTP ({exc.code}).") from exc
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError("Risposta OpenAI non disponibile.") from exc
 
     @staticmethod
     def _extract_json_object(text: str) -> dict[str, Any] | None:
@@ -151,35 +150,25 @@ class AIChatService:
         return None
 
     def health(self) -> dict[str, Any]:
+        status = {
+            "enabled": self.enabled,
+            "reachable": False,
+            "model": self.model,
+            "model_available": False,
+            "detail": None,
+        }
         if not self.enabled:
-            return {
-                "enabled": False,
-                "reachable": False,
-                "model": self.model,
-                "model_available": False,
-                "detail": "AI chat disabled by AI_CHAT_ENABLED=false",
-            }
+            return dict(status, detail="Chat AI disabilitata.")
+        if not self.api_key:
+            return dict(status, detail="Configura OPENAI_API_KEY sul backend.")
 
         try:
-            with urllib.request.urlopen(f"{self.base_url}/api/tags", timeout=8) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-            models = payload.get("models", [])
-            model_available = any(m.get("name") == self.model or m.get("model") == self.model for m in models)
-            return {
-                "enabled": True,
-                "reachable": True,
-                "model": self.model,
-                "model_available": model_available,
-                "detail": None if model_available else "Model not found in Ollama tags",
-            }
-        except Exception as exc:
-            return {
-                "enabled": True,
-                "reachable": False,
-                "model": self.model,
-                "model_available": False,
-                "detail": str(exc),
-            }
+            self._request_openai(f"models/{urllib.parse.quote(self.model, safe='')}", timeout=8)
+            return dict(status, reachable=True, model_available=True)
+        except urllib.error.HTTPError as exc:
+            return dict(status, reachable=True, detail=f"OpenAI ha restituito un errore HTTP ({exc.code}).")
+        except (OSError, ValueError):
+            return dict(status, detail="OpenAI non raggiungibile.")
 
     def _build_tool_functions(self, db: Session) -> dict[str, Callable[..., dict[str, Any]]]:
         def monthly_summary(year: int, month: int) -> dict[str, Any]:
@@ -599,7 +588,7 @@ class AIChatService:
             planner_messages.append({"role": "user", "content": user_message})
 
             for _ in range(2):
-                planner_raw = self._call_ollama(planner_messages, force_json=True)
+                planner_raw = self._call_openai(planner_messages, force_json=True)
                 planner_json = self._extract_json_object(planner_raw) or {}
                 action = planner_json.get("action")
 
@@ -653,7 +642,7 @@ class AIChatService:
             else:
                 answer_messages.extend(history[-8:])
             answer_messages.append({"role": "user", "content": user_message})
-            assistant_text = self._call_ollama(answer_messages, force_json=False).strip()
+            assistant_text = self._call_openai(answer_messages, force_json=False).strip()
 
         self._append_session_message(resolved_session_id, "user", user_message)
         self._append_session_message(resolved_session_id, "assistant", assistant_text)
