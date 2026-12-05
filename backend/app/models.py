@@ -72,6 +72,8 @@ class Category(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, index=True, nullable=False)
 
+    color = Column(String(7), nullable=True)
+
     transactions = relationship("Transaction", back_populates="category")
 
 class Transaction(Base):

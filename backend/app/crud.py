@@ -41,7 +41,7 @@ def get_categories(db: Session, skip: int = 0, limit: int = 100):
     return db.query(models.Category).offset(skip).limit(limit).all()
 
 def create_category(db: Session, category: schemas.CategoryCreate):
-    db_category = models.Category(name=category.name)
+    db_category = models.Category(**category.model_dump())
     db.add(db_category)
     db.commit()
     db.refresh(db_category)
@@ -484,7 +484,8 @@ def update_app_settings(db: Session, settings: schemas.AppSettingsUpdate):
 def update_category(db: Session, category_id: int, category: schemas.CategoryUpdate):
     db_category = get_category(db, category_id)
     if db_category:
-        db_category.name = category.name
+        for field, value in category.model_dump(exclude_unset=True).items():
+            setattr(db_category, field, value)
         db.commit()
         db.refresh(db_category)
     return db_category

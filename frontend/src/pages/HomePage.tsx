@@ -28,6 +28,7 @@ import { buildCategoryColorMap } from '../utils/categoryColors';
 interface Category {
   id: number;
   name: string;
+  color?: string | null;
 }
 
 interface Person {
@@ -355,10 +356,18 @@ function HomePage() {
     return [...fromSummary, ...fromCurrentMonth, ...fromTemplate];
   }, [monthlySummary, orderedTransactions, templateTransactions]);
 
-  const categoryColorMap = useMemo(
-    () => buildCategoryColorMap(categoryNamesForColors),
-    [categoryNamesForColors],
-  );
+  const categoryColorMap = useMemo(() => {
+    const automatic = buildCategoryColorMap(categoryNamesForColors);
+    const categoryRecords = [
+      ...orderedTransactions.map(item => item.category),
+      ...templateTransactions.map(item => item.category),
+      ...categories,
+    ];
+    const custom = Object.fromEntries(
+      categoryRecords.flatMap(item => item.color ? [[item.name, item.color]] : []),
+    );
+    return { ...automatic, ...custom };
+  }, [categories, categoryNamesForColors, orderedTransactions, templateTransactions]);
 
   return (
     <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>

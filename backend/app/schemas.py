@@ -68,6 +68,7 @@ class AppSettings(BaseModel):
 # --- Category Schemas ---
 class CategoryBase(BaseModel):
     name: str
+    color: Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
 
 class CategoryCreate(CategoryBase):
     pass

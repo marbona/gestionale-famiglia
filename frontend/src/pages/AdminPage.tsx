@@ -40,6 +40,7 @@ import {
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import AddIcon from '@mui/icons-material/Add';
+import { CATEGORY_COLORS } from '../utils/categoryColors';
 
 interface Person {
   id: number;
@@ -49,6 +50,7 @@ interface Person {
 interface Category {
   id: number;
   name: string;
+  color?: string | null;
 }
 
 interface AppSettings {
@@ -135,7 +137,9 @@ function AdminPage() {
 
   // Categories state
   const [categories, setCategories] = useState<Category[]>([]);
-  const [categoryDialog, setCategoryDialog] = useState({ open: false, editing: false, id: 0, name: '' });
+  const [categoryDialog, setCategoryDialog] = useState({
+    open: false, editing: false, id: 0, name: '', color: null as string | null,
+  });
 
   // Settings state
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -235,13 +239,13 @@ function AdminPage() {
   const handleCategorySave = async () => {
     try {
       if (categoryDialog.editing) {
-        await axios.put(`/api/categories/${categoryDialog.id}`, { name: categoryDialog.name });
+        await axios.put(`/api/categories/${categoryDialog.id}`, { name: categoryDialog.name, color: categoryDialog.color });
         showSnackbar('Categoria aggiornata', 'success');
       } else {
-        await axios.post('/api/categories/', { name: categoryDialog.name });
+        await axios.post('/api/categories/', { name: categoryDialog.name, color: categoryDialog.color });
         showSnackbar('Categoria creata', 'success');
       }
-      setCategoryDialog({ open: false, editing: false, id: 0, name: '' });
+      setCategoryDialog({ open: false, editing: false, id: 0, name: '', color: null });
       fetchCategories();
     } catch (error: any) {
       showSnackbar(error.response?.data?.detail || 'Errore salvataggio categoria', 'error');
@@ -499,7 +503,7 @@ function AdminPage() {
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
-                onClick={() => setCategoryDialog({ open: true, editing: false, id: 0, name: '' })}
+                onClick={() => setCategoryDialog({ open: true, editing: false, id: 0, name: '', color: null })}
               >
                 Aggiungi Categoria
               </Button>
@@ -517,12 +521,21 @@ function AdminPage() {
                   {categories.map((category) => (
                     <TableRow key={category.id}>
                       <TableCell>{category.id}</TableCell>
-                      <TableCell>{category.name}</TableCell>
+                      <TableCell>
+                        {category.color && (
+                          <Box component="span" aria-hidden="true" sx={{
+                            display: 'inline-block', width: 14, height: 14, mr: 1,
+                            verticalAlign: 'middle', border: '1px solid', borderColor: 'divider',
+                            borderRadius: '50%', bgcolor: category.color,
+                          }} />
+                        )}
+                        {category.name}
+                      </TableCell>
                       <TableCell align="right">
                         <Button
                           size="small"
                           startIcon={<EditIcon />}
-                          onClick={() => setCategoryDialog({ open: true, editing: true, id: category.id, name: category.name })}
+                          onClick={() => setCategoryDialog({ open: true, editing: true, id: category.id, name: category.name, color: category.color ?? null })}
                           sx={{ mr: 1 }}
                         >
                           Modifica
@@ -1028,6 +1041,27 @@ function AdminPage() {
             onChange={(e) => setCategoryDialog({ ...categoryDialog, name: e.target.value })}
             sx={{ mt: 2 }}
           />
+          <FormControlLabel
+            sx={{ mt: 1 }}
+            label="Colore personalizzato"
+            control={<Switch
+              checked={categoryDialog.color !== null}
+              onChange={(_, checked) => setCategoryDialog({
+                ...categoryDialog, color: checked ? CATEGORY_COLORS[0] : null,
+              })}
+            />}
+          />
+          {categoryDialog.color !== null && (
+            <TextField
+              fullWidth
+              type="color"
+              label="Colore categoria"
+              value={categoryDialog.color}
+              onChange={(event) => setCategoryDialog({ ...categoryDialog, color: event.target.value })}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ mt: 1, '& input': { minHeight: 28, cursor: 'pointer' } }}
+            />
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCategoryDialog({ ...categoryDialog, open: false })}>Annulla</Button>
